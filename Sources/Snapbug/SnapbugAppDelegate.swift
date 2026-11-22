@@ -8,8 +8,10 @@ import UIKit
 /// @main
 /// struct MyApp: App {
 ///     @UIApplicationDelegateAdaptor(SnapbugAppDelegate.self) var snapbugDelegate
-///     init() { Snapbug.start() }
-///     var body: some Scene { WindowGroup { ContentView() } }
+///     // SDK 0.1.1 shows the bubble only if a window scene exists at start, so start
+///     // from the first screen rather than init() (onAppear can fire again — guard it to run
+///     // once); later SDKs wait for the scene themselves.
+///     var body: some Scene { WindowGroup { ContentView().onAppear { startSnapbugOnce() } } }
 /// }
 /// ```
 ///

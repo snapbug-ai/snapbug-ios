@@ -47,6 +47,10 @@ public enum Snapbug {
         /// Register a Home Screen quick action ("Snapbug") that opens the debug menu
         /// on long-press of the app icon. Appended to any existing shortcut items.
         public var registerHomeScreenShortcut: Bool
+        /// Whether shaking the device brings back the overlay after the user closed it.
+        public var shakeToOpen: Bool
+        /// How hard the device must be shaken. `.low` is the most demanding.
+        public var shakeSensitivity: ShakeSensitivity
 
         public init(
             serverHost: String? = nil,
@@ -57,7 +61,9 @@ public enum Snapbug {
             timelineMaxAgeSeconds: Int = 60,
             appVersion: String? = nil,
             catchFatalErrors: Bool = true,
-            registerHomeScreenShortcut: Bool = true
+            registerHomeScreenShortcut: Bool = true,
+            shakeToOpen: Bool = true,
+            shakeSensitivity: ShakeSensitivity = .medium
         ) {
             self.serverHost = serverHost
             self.enabled = enabled
@@ -68,6 +74,8 @@ public enum Snapbug {
             self.appVersion = appVersion
             self.catchFatalErrors = catchFatalErrors
             self.registerHomeScreenShortcut = registerHomeScreenShortcut
+            self.shakeToOpen = shakeToOpen
+            self.shakeSensitivity = shakeSensitivity
         }
     }
 
@@ -111,7 +119,10 @@ public enum Snapbug {
             collectTimeline: config.collectTimeline,
             timelineMaxEvents: Int32(config.timelineMaxEvents),
             timelineMaxAgeSeconds: Int32(config.timelineMaxAgeSeconds),
-            appVersion: config.appVersion
+            appVersion: config.appVersion,
+            shakeToOpen: config.shakeToOpen,
+            shakeSensitivity: config.shakeSensitivity,
+            maxReportStorageBytes: DebugFeedbackConfig.companion.DEFAULT_MAX_REPORT_STORAGE_BYTES
         )
         SnapbugDebugFeedbackIos.shared.start(config: overlayConfig)
 
@@ -155,12 +166,19 @@ public enum Snapbug {
         return true
     }
 
+    /// Mirrors the KMP SDK's `isRussianLocale` rather than introducing `.lproj`
+    /// resources: the wrapper ships a single user-visible string, and an SPM
+    /// package with resources changes how consumers integrate it.
+    private static var isRussianLocale: Bool {
+        (Locale.preferredLanguages.first ?? "en").lowercased().hasPrefix("ru")
+    }
+
     @MainActor
     private static func registerHomeScreenShortcut() {
         let item = UIApplicationShortcutItem(
             type: openMenuShortcutType,
             localizedTitle: "Snapbug",
-            localizedSubtitle: "Open debug menu",
+            localizedSubtitle: isRussianLocale ? "Открыть меню отладки" : "Open debug menu",
             icon: UIApplicationShortcutIcon(systemImageName: "ladybug"),
             userInfo: nil
         )
@@ -217,6 +235,10 @@ public final class SnapbugDebugFeedbackOverlay {
     }
 
     /// Start the debug feedback overlay with the given configuration.
+    ///
+    /// This legacy `Config` predates shake-to-open, so it has no knobs for it; the
+    /// overlay is started with the SDK defaults (`shakeToOpen = true`, `.medium`).
+    /// Use `Snapbug.start(config:)` to control those.
     public func start(config: Config = Config()) {
         let kotlinConfig = DebugFeedbackConfig(
             enabled: config.enabled,
@@ -224,12 +246,18 @@ public final class SnapbugDebugFeedbackOverlay {
             collectTimeline: config.collectTimeline,
             timelineMaxEvents: Int32(config.timelineMaxEvents),
             timelineMaxAgeSeconds: Int32(config.timelineMaxAgeSeconds),
-            appVersion: config.appVersion
+            appVersion: config.appVersion,
+            shakeToOpen: true,
+            shakeSensitivity: .medium,
+            maxReportStorageBytes: DebugFeedbackConfig.companion.DEFAULT_MAX_REPORT_STORAGE_BYTES
         )
         SnapbugDebugFeedbackIos.shared.start(config: kotlinConfig)
     }
 
     /// Update the configuration at runtime.
+    ///
+    /// Same limitation as `start(config:)`: this legacy `Config` has no shake knobs,
+    /// so the SDK defaults are re-applied on every update.
     public func updateConfig(_ config: Config) {
         let kotlinConfig = DebugFeedbackConfig(
             enabled: config.enabled,
@@ -237,7 +265,10 @@ public final class SnapbugDebugFeedbackOverlay {
             collectTimeline: config.collectTimeline,
             timelineMaxEvents: Int32(config.timelineMaxEvents),
             timelineMaxAgeSeconds: Int32(config.timelineMaxAgeSeconds),
-            appVersion: config.appVersion
+            appVersion: config.appVersion,
+            shakeToOpen: true,
+            shakeSensitivity: .medium,
+            maxReportStorageBytes: DebugFeedbackConfig.companion.DEFAULT_MAX_REPORT_STORAGE_BYTES
         )
         SnapbugDebugFeedbackIos.shared.updateConfig(config: kotlinConfig)
     }
