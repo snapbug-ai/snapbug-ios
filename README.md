@@ -15,7 +15,7 @@ https://github.com/snapbug-ai/snapbug-ios.git
 Or in a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/snapbug-ai/snapbug-ios.git", from: "1.0.2")
+.package(url: "https://github.com/snapbug-ai/snapbug-ios.git", from: "1.0.3")
 ```
 
 The package pulls a prebuilt XCFramework from the
