@@ -36,6 +36,10 @@ public enum Snapbug {
         /// Host of the Snapbug Desktop app. Use your Mac's LAN IP for physical devices,
         /// or `nil` / `"localhost"` for simulators.
         public var serverHost: String?
+        /// Project key (`sb_pub_…`, from the desktop's project settings — the same key as the
+        /// release inbox). With it the phone joins its project's lobby and connects to whichever
+        /// desktop claimed it, without QR or code. `nil` — pairing as before.
+        public var projectKey: String?
         public var enabled: Bool
         public var screenNameProvider: (() -> String?)?
         public var collectTimeline: Bool
@@ -54,6 +58,7 @@ public enum Snapbug {
 
         public init(
             serverHost: String? = nil,
+            projectKey: String? = nil,
             enabled: Bool = true,
             screenNameProvider: (() -> String?)? = nil,
             collectTimeline: Bool = true,
@@ -66,6 +71,7 @@ public enum Snapbug {
             shakeSensitivity: ShakeSensitivity = .medium
         ) {
             self.serverHost = serverHost
+            self.projectKey = projectKey
             self.enabled = enabled
             self.screenNameProvider = screenNameProvider
             self.collectTimeline = collectTimeline
@@ -95,6 +101,7 @@ public enum Snapbug {
                 if let host = config.serverHost {
                     sdkConfig.serverHost = host
                 }
+                sdkConfig.projectKey = config.projectKey
 
                 sdkConfig.install(factory: SnapbugDebugFeedback.shared, configure: { _ in })
                 sdkConfig.install(factory: SnapbugAnalytics.shared, configure: { _ in })
