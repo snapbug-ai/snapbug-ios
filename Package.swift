@@ -21,8 +21,8 @@ let package = Package(
         ),
         .binaryTarget(
             name: "SnapbugSDK",
-            url: "https://github.com/snapbug-ai/releases/releases/download/ios-1.0.4/SnapbugSDK.xcframework.zip",
-            checksum: "2357eaf7b1c8a9cdf8e2bc1060e590ebfbfa252cccd8aaa4aa7d6d72ebdb44a3"
+            url: "https://github.com/snapbug-ai/releases/releases/download/ios-1.0.6/SnapbugSDK.xcframework.zip",
+            checksum: "197466c888162d47b7dcbdfc734fb83554112fcbbfddb1aa281cc969f8dc6d62"
         ),
     ]
 )
