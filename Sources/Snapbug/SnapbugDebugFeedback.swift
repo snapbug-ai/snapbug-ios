@@ -51,7 +51,9 @@ public enum Snapbug {
         /// Register a Home Screen quick action ("Snapbug") that opens the debug menu
         /// on long-press of the app icon. Appended to any existing shortcut items.
         public var registerHomeScreenShortcut: Bool
-        /// Whether shaking the device brings back the overlay after the user closed it.
+        /// Whether shaking the device raises the overlay and opens its menu. While shake
+        /// works (allowed here, toggle on, accelerometer present) the bubble stays hidden
+        /// at start until the first shake; without it the bubble shows at start.
         public var shakeToOpen: Bool
         /// How hard the device must be shaken. `.low` is the most demanding.
         public var shakeSensitivity: ShakeSensitivity
