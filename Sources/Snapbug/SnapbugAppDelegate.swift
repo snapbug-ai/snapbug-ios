@@ -30,7 +30,7 @@ public final class SnapbugAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-/// Scene delegate that opens the Snapbug menu when the app is launched or resumed
+/// Scene delegate that opens the Snapbug report when the app is launched or resumed
 /// via the Home Screen quick action.
 // IMPORTANT: this scene delegate must NOT create or assign a UIWindow. SwiftUI's
 // WindowGroup renders only because this delegate leaves window creation to SwiftUI.

@@ -40,6 +40,10 @@ public enum Snapbug {
         /// release inbox). With it the phone joins its project's lobby and connects to whichever
         /// desktop claimed it, without QR or code. `nil` — pairing as before.
         public var projectKey: String?
+        /// Your organization's own relay (self-hosted Snapbug, e.g. `"snapbug.corp.example:443"`).
+        /// A typed room code and the project lobby then go only there, never to the public
+        /// `license.snapbug.ai`; a scanned QR code still connects wherever it points.
+        public var ownRelayHost: String?
         public var enabled: Bool
         public var screenNameProvider: (() -> String?)?
         public var collectTimeline: Bool
@@ -48,10 +52,10 @@ public enum Snapbug {
         public var appVersion: String?
         /// Whether to install the crash reporter with `catchFatalErrors = true`.
         public var catchFatalErrors: Bool
-        /// Register a Home Screen quick action ("Snapbug") that opens the debug menu
+        /// Register a Home Screen quick action ("Snapbug") that opens the report sheet
         /// on long-press of the app icon. Appended to any existing shortcut items.
         public var registerHomeScreenShortcut: Bool
-        /// Whether shaking the device raises the overlay and opens its menu. While shake
+        /// Whether shaking the device raises the overlay and opens the report. While shake
         /// works (allowed here, toggle on, accelerometer present) the bubble stays hidden
         /// at start until the first shake; without it the bubble shows at start.
         public var shakeToOpen: Bool
@@ -61,6 +65,7 @@ public enum Snapbug {
         public init(
             serverHost: String? = nil,
             projectKey: String? = nil,
+            ownRelayHost: String? = nil,
             enabled: Bool = true,
             screenNameProvider: (() -> String?)? = nil,
             collectTimeline: Bool = true,
@@ -74,6 +79,7 @@ public enum Snapbug {
         ) {
             self.serverHost = serverHost
             self.projectKey = projectKey
+            self.ownRelayHost = ownRelayHost
             self.enabled = enabled
             self.screenNameProvider = screenNameProvider
             self.collectTimeline = collectTimeline
@@ -96,6 +102,17 @@ public enum Snapbug {
     /// 2. Calls `SnapbugDebugFeedbackIos.shared.start(config:)` to attach the overlay.
     @MainActor
     public static func start(config: Config = Config()) {
+        #if SNAPBUG_LITE
+        // Snapbug-lite (release): no inspector, no overlay, no debug-menu shortcut — only the
+        // shake → report sheet → cloud inbox path, all of it in the lite framework's Kotlin
+        // (the same SnapbugDebugFeedbackIos entry a Compose Multiplatform app calls). The key is
+        // Info.plist SnapbugKey; config.projectKey stands in when the plist has none.
+        let info = Bundle.main.infoDictionary ?? [:]
+        if config.enabled, info["SnapbugKey"] == nil, let key = config.projectKey {
+            _ = SnapbugLiteIos.shared.start(ingestKey: key, serverUrl: info["SnapbugServer"] as? String)
+        }
+        SnapbugDebugFeedbackIos.shared.start(config: debugFeedbackConfig(config))
+        #else
         // Step 1: Initialize the core SDK with all plugins
         SnapbugConfigurationKt.startSnapbug(
             context: SnapbugContext(),
@@ -104,6 +121,7 @@ public enum Snapbug {
                     sdkConfig.serverHost = host
                 }
                 sdkConfig.projectKey = config.projectKey
+                sdkConfig.ownRelayHost = config.ownRelayHost
 
                 sdkConfig.install(factory: SnapbugDebugFeedback.shared, configure: { _ in })
                 sdkConfig.install(factory: SnapbugAnalytics.shared, configure: { _ in })
@@ -122,18 +140,7 @@ public enum Snapbug {
         )
 
         // Step 2: Start the debug feedback overlay
-        let overlayConfig = DebugFeedbackConfig(
-            enabled: config.enabled,
-            screenNameProvider: config.screenNameProvider,
-            collectTimeline: config.collectTimeline,
-            timelineMaxEvents: Int32(config.timelineMaxEvents),
-            timelineMaxAgeSeconds: Int32(config.timelineMaxAgeSeconds),
-            appVersion: config.appVersion,
-            shakeToOpen: config.shakeToOpen,
-            shakeSensitivity: config.shakeSensitivity,
-            maxReportStorageBytes: DebugFeedbackConfig.companion.DEFAULT_MAX_REPORT_STORAGE_BYTES
-        )
-        SnapbugDebugFeedbackIos.shared.start(config: overlayConfig)
+        SnapbugDebugFeedbackIos.shared.start(config: debugFeedbackConfig(config))
 
         // start() usually runs inside SwiftUI's App.init(), i.e. before the app finishes
         // launching. Assigning UIApplication.shared.shortcutItems that early is silently
@@ -148,6 +155,31 @@ public enum Snapbug {
                 unregisterHomeScreenShortcut()
             }
         }
+        #endif
+    }
+
+    /// Lets the user report a problem from your own UI (a "Report a bug" button). Snapbug-lite:
+    /// screenshot → report sheet → your project's cloud inbox. Full SDK: screenshot → report sheet
+    /// (the same as a bubble tap).
+    /// No-op build: does nothing.
+    @MainActor
+    public static func report() {
+        // Both lite and the full SDK open the report sheet here (SNA-268: the bubble has no menu).
+        openMenu()
+    }
+
+    private static func debugFeedbackConfig(_ config: Config) -> DebugFeedbackConfig {
+        DebugFeedbackConfig(
+            enabled: config.enabled,
+            screenNameProvider: config.screenNameProvider,
+            collectTimeline: config.collectTimeline,
+            timelineMaxEvents: Int32(config.timelineMaxEvents),
+            timelineMaxAgeSeconds: Int32(config.timelineMaxAgeSeconds),
+            appVersion: config.appVersion,
+            shakeToOpen: config.shakeToOpen,
+            shakeSensitivity: config.shakeSensitivity,
+            maxReportStorageBytes: DebugFeedbackConfig.companion.DEFAULT_MAX_REPORT_STORAGE_BYTES
+        )
     }
 
     /// Stop and remove the debug feedback overlay.
@@ -156,10 +188,11 @@ public enum Snapbug {
         SnapbugDebugFeedbackIos.shared.stop()
     }
 
-    /// Home Screen quick action type that opens the Snapbug debug menu.
+    /// Home Screen quick action type that opens the Snapbug report sheet.
     public static let openMenuShortcutType = "ai.snapbug.open_menu"
 
-    /// Opens the Snapbug debug menu programmatically — same as tapping the overlay bubble.
+    /// Opens the Snapbug report (screenshot → report sheet) programmatically — same as tapping
+    /// the overlay bubble. The name stays for source compatibility.
     @MainActor
     public static func openMenu() {
         SnapbugDebugFeedbackIos.shared.openMenu()
@@ -187,7 +220,7 @@ public enum Snapbug {
         let item = UIApplicationShortcutItem(
             type: openMenuShortcutType,
             localizedTitle: "Snapbug",
-            localizedSubtitle: isRussianLocale ? "Открыть меню отладки" : "Open debug menu",
+            localizedSubtitle: isRussianLocale ? "Сообщить о проблеме" : "Report a problem",
             icon: UIApplicationShortcutIcon(systemImageName: "ladybug"),
             userInfo: nil
         )
